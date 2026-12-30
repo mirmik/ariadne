@@ -1,0 +1,13 @@
+[Unit]
+Description=Publish the Ariadne web socket to private reproxy on atom
+Wants=ariadne-relay.service
+After=ariadne-relay.service
+
+[Service]
+ExecStart=/usr/bin/ssh -NT -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o ConnectTimeout=8 -R 127.0.0.1:18471:%h/.config/ariadne/web.sock mirmik@192.168.0.81
+Restart=always
+RestartSec=8
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

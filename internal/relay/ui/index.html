@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ariadne · Подключения</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%232d50da'/%3E%3Cpath d='M9 29L19 9Q20 7 21 9L31 29 15 23' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
+  <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="m12 11 8-8m-3 3 3 3m-6 0 2 2"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M4 9a8.3 8.3 0 0 1 15-1l1 3M4 13l1 3a8.3 8.3 0 0 0 15-1"/></symbol>
+  <symbol id="computer" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/></symbol>
+</svg>
+<header><nav>
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12"/><path d="M9 29 18.5 10Q20 7 21.5 10L31 29 15 23"/><circle cx="15" cy="23" r="2.6"/></svg>Ariadne</div>
+  <a href="/">Панель сервисов <span>↗</span></a>
+</nav></header>
+<main>
+  <div class="heading"><h1>Подключения</h1><span id="health" role="status">Проверка связи</span></div>
+  <section class="pair" aria-label="Подключение нового устройства">
+    <article class="ticket">
+      <svg class="threads" viewBox="0 0 460 340" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <h2>Одноразовый код</h2>
+      <div id="digits" aria-live="polite"></div>
+      <div id="timer">Для первого подключения к серверу</div>
+      <div class="actions">
+        <button id="generate" disabled><svg><use href="#key"/></svg><span>Создать код</span></button>
+        <button id="copyCode" class="ghost" hidden><svg><use href="#copy"/></svg>Копировать</button>
+      </div>
+      <p>Новый код отменяет предыдущий. После первого использования код перестаёт действовать.</p>
+    </article>
+    <article class="connect">
+      <h2>Команда для коннектора</h2>
+      <div id="networks" role="group" aria-label="Сеть"></div>
+      <div class="command"><code id="command">Загрузка адреса…</code></div>
+      <button id="copyCommand" disabled><svg><use href="#copy"/></svg>Скопировать команду</button>
+      <p id="hint">Создайте код, чтобы подставить его в команду.</p>
+    </article>
+  </section>
+  <section class="devices">
+    <div class="heading"><h2>Устройства онлайн <span id="count">—</span></h2>
+      <button id="refresh" aria-label="Обновить список" title="Обновить список"><span id="updated"></span><svg><use href="#refresh"/></svg></button>
+    </div>
+    <div id="list"></div>
+  </section>
+  <noscript>Для выдачи кода включите JavaScript.</noscript>
+</main>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>

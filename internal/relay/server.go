@@ -221,7 +221,7 @@ func (server *Server) handleOpenPairing(response http.ResponseWriter, request *h
 	})
 }
 
-func (server *Server) handleNodes(response http.ResponseWriter, request *http.Request) {
+func (server *Server) onlineNodes() []wire.NodeInfo {
 	server.mu.RLock()
 	nodes := make([]wire.NodeInfo, 0, len(server.byID))
 	for _, session := range server.byID {
@@ -231,7 +231,11 @@ func (server *Server) handleNodes(response http.ResponseWriter, request *http.Re
 	sort.Slice(nodes, func(left, right int) bool {
 		return strings.ToLower(nodes[left].Alias) < strings.ToLower(nodes[right].Alias)
 	})
-	writeJSON(response, http.StatusOK, wire.NodesResponse{Nodes: nodes})
+	return nodes
+}
+
+func (server *Server) handleNodes(response http.ResponseWriter, request *http.Request) {
+	writeJSON(response, http.StatusOK, wire.NodesResponse{Nodes: server.onlineNodes()})
 }
 
 func (server *Server) handleNodeAction(response http.ResponseWriter, request *http.Request) {
@@ -662,6 +666,9 @@ func (server *Server) servePairing(ctx context.Context, connection messageconn.C
 		return
 	}
 	server.logger.Info("completed relay pairing", "node_id", request.NodeID)
+	// CloseNow cancels pending QUIC writes. Let the connector read the final
+	// frame and close this one-shot connection, bounded by the handshake deadline.
+	_, _, _ = connection.Read(ctx)
 }
 
 func parseWireSSHKey(encoded string) (ssh.PublicKey, error) {

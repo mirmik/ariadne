@@ -27,6 +27,7 @@ import (
 	"github.com/mirmik/ariadne/internal/connector"
 	"github.com/mirmik/ariadne/internal/identity"
 	"github.com/mirmik/ariadne/internal/messageconn"
+	"github.com/mirmik/ariadne/internal/pairing"
 	"github.com/mirmik/ariadne/internal/quictransport"
 	"github.com/mirmik/ariadne/internal/relay"
 	"github.com/mirmik/ariadne/internal/transport"
@@ -285,9 +286,11 @@ func TestRelayConnectorExecAndSSHStream(t *testing.T) {
 }
 
 func TestRelayConnectorExecAndStreamOverQUIC(t *testing.T) {
+	certificatePath, keyPath, certificateDER := quicTestCertificate(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	relayConfig := relay.DefaultConfig()
 	relayConfig.ManagementToken = testManagementToken
+	relayConfig.RelayCertificatePin = transport.FormatCertificatePin(certificateDER)
 	relayServer, err := relay.New(relayConfig, logger)
 	if err != nil {
 		t.Fatal(err)
@@ -296,7 +299,6 @@ func TestRelayConnectorExecAndStreamOverQUIC(t *testing.T) {
 	managementServer := startHTTPTestServer(t, relayServer.ManagementHandler())
 	defer managementServer.Close()
 
-	certificatePath, keyPath, certificateDER := quicTestCertificate(t)
 	quicServer, err := quictransport.Listen("127.0.0.1:0", certificatePath, keyPath)
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +314,7 @@ func TestRelayConnectorExecAndStreamOverQUIC(t *testing.T) {
 		<-quicErrors
 	}()
 
-	tlsConfig, err := transport.ClientTLSConfig("127.0.0.1", transport.FormatCertificatePin(certificateDER))
+	tlsConfig, err := transport.ClientTLSConfig("127.0.0.1", relayConfig.RelayCertificatePin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,6 +324,33 @@ func TestRelayConnectorExecAndStreamOverQUIC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	apiClient, err := client.New(client.Config{
+		RelayURL:        managementServer.URL,
+		ManagementToken: testManagementToken,
+		HTTPClient:      managementServer.Client(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairCtx, cancelPair := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelPair()
+	opening, err := apiClient.OpenPairing(pairCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairConn, err := quictransport.Dial(pairCtx, quicServer.Addr(), tlsConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := pairing.PairRelay(pairCtx, pairConn, opening.Code, nodeIdentity)
+	pairConn.CloseNow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pin != relayConfig.RelayCertificatePin {
+		t.Fatalf("unexpected paired pin %q", pin)
+	}
+
 	nodeConnector, err := connector.New(connector.Config{
 		Alias:      "quic-node",
 		Identity:   nodeIdentity,
@@ -346,14 +375,6 @@ func TestRelayConnectorExecAndStreamOverQUIC(t *testing.T) {
 		}
 	}()
 
-	apiClient, err := client.New(client.Config{
-		RelayURL:        managementServer.URL,
-		ManagementToken: testManagementToken,
-		HTTPClient:      managementServer.Client(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	node := waitForNode(t, apiClient, "quic-node")
 	if _, err := apiClient.Claim(context.Background(), node.ID, "quic-node"); err != nil {
 		t.Fatal(err)

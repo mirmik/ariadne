@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mirmik/ariadne/internal/localsocket"
 	"github.com/mirmik/ariadne/internal/managementauth"
 	"github.com/mirmik/ariadne/internal/noderegistry"
 	"github.com/mirmik/ariadne/internal/quictransport"
@@ -39,6 +40,9 @@ func run() error {
 		return err
 	}
 	flags := flag.NewFlagSet("ariadne-relay", flag.ContinueOnError)
+	webSocket := flags.String("web-socket", "", "optional private Unix socket for the pairing page behind an authenticated reverse proxy")
+	webPublic := flags.String("web-public", "", "Internet IP:port shown in connector commands")
+	webLAN := flags.String("web-lan", "", "LAN IP:port shown in connector commands")
 	managementListen := flags.String("management-listen", "127.0.0.1:8088", "loopback-only management HTTP listen address")
 	managementTLSCertificate := flags.String("management-tls-cert", "", "management-plane TLS certificate path")
 	managementTLSKey := flags.String("management-tls-key", "", "management-plane TLS private key path")
@@ -172,7 +176,43 @@ func run() error {
 		name string
 		err  error
 	}
-	serverErrors := make(chan serverResult, 4)
+	serverErrors := make(chan serverResult, 6)
+	var webServer *http.Server
+	if *webSocket != "" {
+		handler, err := relayServer.WebHandler(*webPublic, *webLAN)
+		if err != nil {
+			return err
+		}
+		listener, err := localsocket.Listen(*webSocket)
+		if err != nil {
+			return fmt.Errorf("web socket: %w", err)
+		}
+		if listener == nil {
+			return errors.New("web UI requires Unix sockets")
+		}
+		defer listener.Close()
+		webServer = &http.Server{
+			Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+			WriteTimeout: 12 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
+		}
+		logger.Info("private web UI listening", "path", *webSocket)
+		go func() { serverErrors <- serverResult{name: "web", err: webServer.Serve(listener)} }()
+	} else if *webPublic != "" || *webLAN != "" {
+		return errors.New("--web-public and --web-lan require --web-socket")
+	}
+	var localServer *http.Server
+	if *managementTokenPath == defaultManagementTokenPath {
+		path := localsocket.Path(defaultManagementTokenPath)
+		listener, listenErr := localsocket.Listen(path)
+		if listenErr != nil {
+			logger.Warn("local management socket unavailable", "error", listenErr)
+		} else if listener != nil {
+			defer listener.Close()
+			localServer = &http.Server{Handler: managementServer.Handler, ReadHeaderTimeout: managementServer.ReadHeaderTimeout, IdleTimeout: managementServer.IdleTimeout, MaxHeaderBytes: managementServer.MaxHeaderBytes}
+			logger.Info("local management listening", "path", path)
+			go func() { serverErrors <- serverResult{name: "local management", err: localServer.Serve(listener)} }()
+		}
+	}
 	go func() {
 		logger.Info(
 			"management plane listening",
@@ -243,6 +283,12 @@ func run() error {
 	shutdownErrors := []error{
 		managementServer.Shutdown(shutdownContext),
 		nodeServer.Shutdown(shutdownContext),
+	}
+	if webServer != nil {
+		shutdownErrors = append(shutdownErrors, webServer.Shutdown(shutdownContext))
+	}
+	if localServer != nil {
+		shutdownErrors = append(shutdownErrors, localServer.Shutdown(shutdownContext))
 	}
 	if nodeLoopbackServer != nil {
 		shutdownErrors = append(shutdownErrors, nodeLoopbackServer.Shutdown(shutdownContext))

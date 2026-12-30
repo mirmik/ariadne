@@ -15,6 +15,7 @@ import (
 	"github.com/mirmik/ariadne/internal/cliargs"
 	"github.com/mirmik/ariadne/internal/client"
 	"github.com/mirmik/ariadne/internal/execspec"
+	"github.com/mirmik/ariadne/internal/localsocket"
 	"github.com/mirmik/ariadne/internal/managementauth"
 	"github.com/mirmik/ariadne/internal/sshtunnel"
 	"github.com/mirmik/ariadne/internal/transport"
@@ -76,7 +77,19 @@ func run(arguments []string) int {
 		fmt.Fprintln(os.Stderr, "ari:", err)
 		return 2
 	}
-	apiClient, err := client.New(client.Config{RelayURL: *relayURL, ManagementToken: managementToken, MaxDownloadBytes: *maxDownloadBytes})
+	config := client.Config{RelayURL: *relayURL, ManagementToken: managementToken, MaxDownloadBytes: *maxDownloadBytes}
+	explicitRelay := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "relay" || f.Name == "relay-ssh" {
+			explicitRelay = true
+		}
+	})
+	if !explicitRelay && *managementTokenPath == defaultManagementTokenPath {
+		if path := localsocket.Path(defaultManagementTokenPath); localsocket.Available(path) {
+			config.HTTPClient = localsocket.Client(path)
+		}
+	}
+	apiClient, err := client.New(config)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ari:", err)
 		return 2

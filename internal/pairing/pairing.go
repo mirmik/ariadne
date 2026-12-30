@@ -92,6 +92,18 @@ func (window *Window) Open(now time.Time, ttl time.Duration, attempts int) (Open
 	return Opening{Code: code, ExpiresAt: expiresAt, RemainingAttempts: attempts}, nil
 }
 
+// Status exposes only the lifetime and attempt budget of the current window.
+// A zero expiry means that no more pairing attempts can start.
+func (window *Window) Status(now time.Time) (time.Time, int) {
+	window.mu.Lock()
+	defer window.mu.Unlock()
+	active := window.active
+	if active == nil || !now.Before(active.expiresAt) || active.remainingAttempts <= 0 {
+		return time.Time{}, 0
+	}
+	return active.expiresAt, active.remainingAttempts
+}
+
 func (window *Window) Begin(now time.Time, nodeID string, encodedKE1 []byte) ([]byte, *ServerSession, error) {
 	if strings.TrimSpace(nodeID) == "" {
 		return nil, nil, errors.New("pairing node identity is empty")
