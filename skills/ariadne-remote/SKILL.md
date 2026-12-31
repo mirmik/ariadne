@@ -20,6 +20,10 @@ to probe Ariadne.
 - If Ariadne was selected and `ariadne_nodes` returns no suitable nodes, report
   that Ariadne currently has no matching node. Do not keep retrying or treat
   Ariadne as a fallback transport for an SSH target.
+- For an authorized handoff to direct SSH, keep Ariadne available until a
+  second session verifies the sshd host key, user and hostname. Without a
+  direct route, OpenSSH can use `ari proxy` to reach sshd. Humans can use
+  `ari shell` without sshd. Agents use non-interactive MCP on Ariadne.
 
 Use the Ariadne MCP tools directly. Do not invoke the `ari` CLI unless the user is explicitly diagnosing the MCP integration itself.
 
@@ -32,6 +36,10 @@ Use the Ariadne MCP tools directly. Do not invoke the `ari` CLI unless the user 
 7. Check returned shell, hashes, sizes, job state, output offsets, and truncation flags. Treat `ok: false`, a nonzero `exit_code`, `timed_out`, `canceled`, truncation, and transport-level tool errors as distinct outcomes. Report the remote stderr or concrete operation error.
 8. Remote operations have the permissions and environment of the connector user. Apply the user's authorization boundaries exactly; inspect first and request authority before materially broader, destructive, or overwriting changes.
 9. Ariadne MCP is non-interactive. If the task genuinely requires interactive terminal control, stdin to a background process, durable execution across connector restarts, or another missing primitive, stop and identify the Ariadne capability to add instead of working around it through an unrelated access path.
+
+For short scripts use `argv: ["python3", "-c", source, arg]`. For a local file,
+upload to a unique temporary directory, run with `cwd`, download any output,
+and clean up even on failure. See [Linux examples](references/scripts.md).
 
 Use `ariadne_claim` only with an exact `node_id` returned by `ariadne_nodes` and a user-approved alias.
 Use `ariadne_revoke` only with an exact `node_id` returned by `ariadne_nodes` and explicit user authorization for that identity: revoke disconnects it, permanently rejects the same key, and releases its alias for reuse.

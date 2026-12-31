@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mirmik/ariadne/internal/wire"
@@ -17,6 +18,7 @@ type fakeAPI struct {
 	claimedNode  wire.NodeInfo
 	claimErr     error
 	execResult   wire.ExecResult
+	execDelay    time.Duration
 	execErr      error
 	claimID      string
 	claimAlias   string
@@ -60,6 +62,7 @@ func (api *fakeAPI) Revoke(_ context.Context, target string) error {
 func (api *fakeAPI) Exec(_ context.Context, target string, request wire.ExecRequest) (wire.ExecResult, error) {
 	api.execTarget = target
 	api.execRequest = request
+	time.Sleep(api.execDelay)
 	return api.execResult, api.execErr
 }
 
@@ -157,6 +160,28 @@ func TestRevokeToolForwardsTarget(t *testing.T) {
 	if result.IsError || api.revokeTarget != "n_test" {
 		t.Fatalf("revoke was not forwarded: result=%#v target=%q", result, api.revokeTarget)
 	}
+}
+
+func TestExecToolMeasuresAPICallSeparatelyFromConnectorDuration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		api := &fakeAPI{
+			execDelay:  750 * time.Millisecond,
+			execResult: wire.ExecResult{DurationMillis: 321, ExitCode: 2},
+		}
+		session := connectTestClient(t, api)
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+			Name:      "ariadne_exec",
+			Arguments: map[string]any{"target": "radio", "command": "exit 2"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var output map[string]any
+		decodeStructuredOutput(t, result.StructuredContent, &output)
+		if output["duration_ms"] != 321.0 || output["elapsed_ms"] != 750.0 {
+			t.Fatalf("unexpected exec timings: %#v", output)
+		}
+	})
 }
 
 func TestExecToolForwardsArgvAndPreservesCommandFailure(t *testing.T) {

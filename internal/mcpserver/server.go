@@ -90,6 +90,7 @@ type ExecOutput struct {
 	StdoutTruncated bool   `json:"stdout_truncated,omitempty"`
 	StderrTruncated bool   `json:"stderr_truncated,omitempty"`
 	DurationMillis  int64  `json:"duration_ms"`
+	ElapsedMillis   int64  `json:"elapsed_ms"`
 }
 
 type FileUploadInput struct {
@@ -213,7 +214,7 @@ func New(api API, version string) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "ariadne_exec",
 		Title:       "Execute command on Ariadne node",
-		Description: "Execute a command string through the connected node's native shell (PowerShell on Windows, POSIX shell elsewhere), or optionally execute an exact argv vector without a shell. Returns the selected shell and structured stdout, stderr, exit status, duration, timeout, and truncation flags. This may modify the remote machine.",
+		Description: "Execute a command string through the connected node's native shell (PowerShell on Windows, POSIX shell elsewhere), or optionally execute an exact argv vector without a shell. Returns the selected shell and structured stdout, stderr, exit status, timeout, and truncation flags. duration_ms measures execution at the connector. elapsed_ms measures the full Exec API call from the MCP server, including client, relay, queueing and transfer overhead. This may modify the remote machine.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: false, OpenWorldHint: boolPointer(true), DestructiveHint: boolPointer(true)},
 	}, h.exec)
 	mcp.AddTool(server, &mcp.Tool{
@@ -293,7 +294,9 @@ func (h *handlers) exec(ctx context.Context, _ *mcp.CallToolRequest, input ExecI
 	requestContext, cancel := context.WithTimeout(ctx, timeout+clientGrace)
 	defer cancel()
 	execRequest.TimeoutMillis = timeout.Milliseconds()
+	startedAt := time.Now()
 	result, err := h.api.Exec(requestContext, input.Target, execRequest)
+	elapsed := time.Since(startedAt)
 	if err != nil {
 		return nil, ExecOutput{}, err
 	}
@@ -308,6 +311,7 @@ func (h *handlers) exec(ctx context.Context, _ *mcp.CallToolRequest, input ExecI
 		StdoutTruncated: result.StdoutTruncated,
 		StderrTruncated: result.StderrTruncated,
 		DurationMillis:  result.DurationMillis,
+		ElapsedMillis:   elapsed.Milliseconds(),
 	}
 	return nil, output, nil
 }
